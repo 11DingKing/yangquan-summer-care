@@ -103,6 +103,48 @@ func TestServicePlanZoneShelterWorkflow(t *testing.T) {
 	}
 }
 
+func TestServiceSetUserActiveRecordsAuditOnDeactivateAndReactivate(t *testing.T) {
+	fx := newServiceFixture(t)
+	ctx := fx.ctx
+
+	liaison, err := identity.NewUser("usr_liaison", fx.actor.TenantID, "liaison", "Liaison", "long-password", identity.RoleLiaison, fx.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.db.Users().Create(ctx, liaison); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := fx.app.SetUserActive(ctx, fx.actor, liaison.ID, false); err != nil {
+		t.Fatalf("deactivate: %v", err)
+	}
+	if err := fx.app.SetUserActive(ctx, fx.actor, liaison.ID, true); err != nil {
+		t.Fatalf("reactivate: %v", err)
+	}
+
+	events, err := fx.db.Audits().ListObject(ctx, fx.actor.TenantID, "user", liaison.ID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 2 {
+		t.Fatalf("expected 2 audit events, got %d: %#v", len(events), events)
+	}
+	if events[0].Action != "user.active.change" || events[0].ActorID != fx.actor.UserID {
+		t.Fatalf("reactivate event = %#v", events[0])
+	}
+	if events[1].Action != "user.active.change" {
+		t.Fatalf("deactivate event = %#v", events[1])
+	}
+
+	got, err := fx.db.Users().Get(ctx, fx.actor.TenantID, liaison.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Active {
+		t.Fatalf("user should be active after reactivation: %#v", got)
+	}
+}
+
 func TestServiceContextCancellationStopsBeforeMutation(t *testing.T) {
 	fx := newServiceFixture(t)
 	ctx, cancel := context.WithCancel(fx.ctx)

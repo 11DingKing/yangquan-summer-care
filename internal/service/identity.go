@@ -155,12 +155,6 @@ func (s *Service) SetUserActive(ctx context.Context, actor Actor, userID string,
 		if err := tx.Users().SetActive(ctx, actor.TenantID, userID, active, s.clock.Now()); err != nil {
 			return err
 		}
-		if !active {
-			if err := ensureContext(ctx); err != nil {
-				return err
-			}
-			return nil
-		}
 		return s.appendAudit(ctx, tx, actor, AuditInput{Action: "user.active.change", ObjectType: "user", ObjectID: userID, Result: "succeeded", Details: map[string]any{"active": active}})
 	})
 }
